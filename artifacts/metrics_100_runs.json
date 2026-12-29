@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29T17:54:59.001643+00:00",
+  "generated_at": "2026-12-29T18:50:52.867381+00:00",
   "dataset_label": "deterministic_100_incident_benchmark",
   "denominator_note": "pass_rate_of_attempted = passed / attempted_runs. Skipped validators (short-circuited after an earlier failure) are counted in 'skipped' and excluded from attempted_runs.",
   "summary": {
@@ -9,9 +9,9 @@
     "infrastructure_errors": 0,
     "overall_acceptance_rate": 0.55,
     "latency_ms": {
-      "p50": 0.857,
-      "p95": 1.061,
-      "p99": 1.387
+      "p50": 0.423,
+      "p95": 0.742,
+      "p99": 0.844
     }
   },
   "per_validator": [

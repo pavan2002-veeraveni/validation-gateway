@@ -18,7 +18,8 @@ def egress_policy_gate(payload: dict[str, Any]) -> CheckResult:
     ok_pii, reason_pii = safety_no_pii_egress(payload)
     if not ok_pii:
         return False, f"Egress policy denied: {reason_pii}"
-    if payload.get("status") == "closed" and payload.get("severity", 0) == 5:
+    status = str(payload.get("status", "")).strip().lower()
+    if status == "closed" and payload.get("severity", 0) == 5:
         return False, "Egress policy denied: severity-5 incident cannot be auto-egressed as closed"
     return True, ""
 

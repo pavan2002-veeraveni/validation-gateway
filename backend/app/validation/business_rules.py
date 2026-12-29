@@ -48,7 +48,7 @@ def rule_assignee_exists(
     assignee_id = payload.get("assignee_id")
     if assignee_id is None:
         return True, ""
-    if assignee_id not in known_users:
+    if not isinstance(assignee_id, str) or assignee_id not in known_users:
         return False, "Assignee ID does not reference an existing user"
     return True, ""
 
