@@ -5,11 +5,20 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+_ON_VERCEL = bool(os.getenv("VERCEL"))
+_DEFAULT_DB_URL = (
+    "sqlite:////tmp/validation_gateway.db"
+    if _ON_VERCEL
+    else "sqlite:///./validation_gateway.db"
+)
+_DEFAULT_QUARANTINE_DIR = "/tmp/quarantine" if _ON_VERCEL else "./quarantine"
+
+
 @dataclass(frozen=True)
 class Settings:
     app_env: str = os.getenv("APP_ENV", "development")
     log_level: str = os.getenv("LOG_LEVEL", "INFO")
-    database_url: str = os.getenv("DATABASE_URL", "sqlite:///./validation_gateway.db")
+    database_url: str = os.getenv("DATABASE_URL", _DEFAULT_DB_URL)
 
     # Provider settings (API key read ONLY from environment)
     provider_mode: str = os.getenv("PROVIDER_MODE", "none")
@@ -27,7 +36,7 @@ class Settings:
     max_workflow_steps: int = int(os.getenv("MAX_WORKFLOW_STEPS", "5"))
 
     # Quarantine
-    quarantine_dir: Path = Path(os.getenv("QUARANTINE_DIR", "./quarantine"))
+    quarantine_dir: Path = Path(os.getenv("QUARANTINE_DIR", _DEFAULT_QUARANTINE_DIR))
     quarantine_retention_days: int = int(os.getenv("QUARANTINE_RETENTION_DAYS", "14"))
     quarantine_access_token: str = os.getenv("QUARANTINE_ACCESS_TOKEN", "")
 

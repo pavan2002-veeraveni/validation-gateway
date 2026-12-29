@@ -171,7 +171,13 @@ def get_metrics(gateway: ValidationGatewayService = Depends(get_gateway)) -> dic
 
 @router.post("/metrics/run")
 def run_metrics_benchmark(gateway: ValidationGatewayService = Depends(get_gateway)) -> dict[str, Any]:
-    output_path = Path("artifacts/metrics_100_runs.json")
+    import os
+
+    output_path = (
+        Path("/tmp/artifacts/metrics_100_runs.json")
+        if os.getenv("VERCEL")
+        else Path("artifacts/metrics_100_runs.json")
+    )
     metrics = run_benchmark_100(output_path=output_path, gateway=gateway)
     return {
         "artifact_path": str(output_path),

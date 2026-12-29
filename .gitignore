@@ -31,7 +31,11 @@ quarantine/q-t9-*.json
 .env.*
 !.env.example
 
-# OS / IDE metadata
+# OS / IDE / Vercel local link metadata
 .DS_Store
 Thumbs.db
 .vscode/
+.vercel/
+
+.vercel
+.env*
