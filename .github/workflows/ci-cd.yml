@@ -344,11 +344,11 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: staging
-      url: ${{ vars.STAGING_URL || format('https://github.com/{0}/pkgs/container/{1}', github.repository_owner, github.event.repository.name) }}
+      url: ${{ vars.STAGING_URL }}
     env:
       TARGET_ENV: staging
       IMAGE_DIGEST: ${{ needs.docker-build-test-publish.outputs.image_digest }}
-      IMAGE_REPO: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+      IMAGE_REPO: ghcr.io/${{ github.repository }}
       DEPLOY_WEBHOOK: ${{ secrets.STAGING_DEPLOY_WEBHOOK }}
       APP_URL: ${{ vars.STAGING_URL }}
     steps:
@@ -401,8 +401,11 @@ jobs:
           echo "| Status | Triggered via webhook |" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify staging health & strict schema endpoint
-        if: env.DEPLOY_WEBHOOK != '' && env.APP_URL != ''
         run: |
+          if [ -z "$DEPLOY_WEBHOOK" ] || [ -z "$APP_URL" ]; then
+            echo "Skipping live staging health check (STAGING_DEPLOY_WEBHOOK or STAGING_URL not set)."
+            exit 0
+          fi
           python3 - <<'PY'
           import json
           import os
@@ -439,11 +442,11 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: ${{ vars.PRODUCTION_URL || format('https://github.com/{0}/pkgs/container/{1}', github.repository_owner, github.event.repository.name) }}
+      url: ${{ vars.PRODUCTION_URL }}
     env:
       TARGET_ENV: production
       IMAGE_DIGEST: ${{ needs.docker-build-test-publish.outputs.image_digest }}
-      IMAGE_REPO: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+      IMAGE_REPO: ghcr.io/${{ github.repository }}
       DEPLOY_WEBHOOK: ${{ secrets.PRODUCTION_DEPLOY_WEBHOOK }}
       APP_URL: ${{ vars.PRODUCTION_URL }}
     steps:
@@ -496,8 +499,11 @@ jobs:
           echo "| Status | Triggered via webhook |" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify production health & strict schema endpoint
-        if: env.DEPLOY_WEBHOOK != '' && env.APP_URL != ''
         run: |
+          if [ -z "$DEPLOY_WEBHOOK" ] || [ -z "$APP_URL" ]; then
+            echo "Skipping live production health check (PRODUCTION_DEPLOY_WEBHOOK or PRODUCTION_URL not set)."
+            exit 0
+          fi
           python3 - <<'PY'
           import json
           import os
