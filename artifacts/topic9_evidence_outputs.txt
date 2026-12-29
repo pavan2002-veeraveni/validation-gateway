@@ -1,0 +1,338 @@
+﻿==================== scripts\run_topic9_task1_schema.py ====================
+
+=== Topic 9 Task 1: Schema First (Pydantic -> JSON Schema) ===
+{
+  "additionalProperties": false,
+  "description": "Single source of truth for Incident Report structured JSON outputs.\n\nEnforces:\n- strict=True: rejects silent type coercions (\"5\" vs 5, 3.0 vs 3, True vs 1, etc.)\n- extra=\"forbid\": rejects unexpected properties (additionalProperties: false)\n- Field constraints: severity strictly integer 1..5",
+  "properties": {
+    "id": {
+      "description": "Unique incident identifier, e.g. INC-2026-0001",
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+    },
+    "title": {
+      "description": "Concise incident summary",
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "description": {
+      "description": "Detailed incident description without secrets or PII",
+      "minLength": 1,
+      "title": "Description",
+      "type": "string"
+    },
+    "severity": {
+      "description": "Strict integer severity between 1 (low) and 5 (critical)",
+      "maximum": 5,
+      "minimum": 1,
+      "title": "Severity",
+      "type": "integer"
+    },
+    "status": {
+      "description": "Allowed incident lifecycle status",
+      "enum": [
+        "open",
+        "investigating",
+        "mitigated",
+        "resolved",
+        "closed"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "reporter_email": {
+      "description": "Reporter email address",
+      "minLength": 3,
+      "title": "Reporter Email",
+      "type": "string"
+    },
+    "assignee_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Assigned responder ID or null",
+      "title": "Assignee Id"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "description",
+    "severity",
+    "status",
+    "reporter_email",
+    "assignee_id"
+  ],
+  "title": "StrictIncidentReport",
+  "type": "object"
+}
+Verified: additionalProperties=False and all fields listed in required.
+
+==================== scripts\run_topic9_task2_structured.py ====================
+
+=== Topic 9 Task 2: Structured Output (response_format strict=true) ===
+{
+  "model": "gpt-4o-mini",
+  "temperature": 0,
+  "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+      "name": "StrictIncidentReport",
+      "strict": true,
+      "schema": {
+        "additionalProperties": false,
+        "description": "Single source of truth for Incident Report structured JSON outputs.\n\nEnforces:\n- strict=True: rejects silent type coercions (\"5\" vs 5, 3.0 vs 3, True vs 1, etc.)\n- extra=\"forbid\": rejects unexpected properties (additionalProperties: false)\n- Field constraints: severity strictly integer 1..5",
+        "properties": {
+          "id": {
+            "description": "Unique incident identifier, e.g. INC-2026-0001",
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "description": "Concise incident summary",
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "description": {
+            "description": "Detailed incident description without secrets or PII",
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "severity": {
+            "description": "Strict integer severity between 1 (low) and 5 (critical)",
+            "maximum": 5,
+            "minimum": 1,
+            "title": "Severity",
+            "type": "integer"
+          },
+          "status": {
+            "description": "Allowed incident lifecycle status",
+            "enum": [
+              "open",
+              "investigating",
+              "mitigated",
+              "resolved",
+              "closed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "reporter_email": {
+            "description": "Reporter email address",
+            "minLength": 3,
+            "title": "Reporter Email",
+            "type": "string"
+          },
+          "assignee_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Assigned responder ID or null",
+            "title": "Assignee Id"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "severity",
+          "status",
+          "reporter_email",
+          "assignee_id"
+        ],
+        "title": "StrictIncidentReport",
+        "type": "object"
+      }
+    }
+  },
+  "messages": [
+    {
+      "role": "user",
+      "content": "Checkout p95 latency spiked to 2s on eu-west."
+    }
+  ]
+}
+Verified: response_format uses json_schema with strict: true.
+
+==================== scripts\run_topic9_task3_repair.py ====================
+
+=== Topic 9 Task 3: Repair Loop (max 3 attempts) ===
+{"timestamp": "2026-12-29T18:26:50.943296+00:00", "correlation_id": "repair-215ac55a4c", "run_id": null, "stage": "budget_gate", "provider_label": "demo_repair_fixture", "attempt": null, "duration_ms": 0.0, "outcome": "pass", "error_category": null, "details": {"byte_length": 31, "estimated_tokens": 7, "estimation_method": "estimated_chars_div_4", "reason": ""}}
+{"timestamp": "2026-12-29T18:26:50.944640+00:00", "correlation_id": "repair-215ac55a4c", "run_id": null, "stage": "structured_model_call", "provider_label": "demo_repair_fixture", "attempt": 1, "duration_ms": 1.121, "outcome": "success", "error_category": null, "details": {"transport_attempt": 1, "response_format_type": "json_schema", "strict": true, "is_fixture": true}}
+{"timestamp": "2026-12-29T18:26:50.945654+00:00", "correlation_id": "repair-215ac55a4c", "run_id": null, "stage": "type_coercion_guard", "provider_label": null, "attempt": null, "duration_ms": 0.0, "outcome": "rejected", "error_category": "silent_type_coercion", "details": {"field": "severity", "expected_type": "integer", "actual_type": "string", "raw_value_preview": "'4'", "reason": "Silent str-to-int coercion rejected for 'severity': '4'"}}
+{"timestamp": "2026-12-29T18:26:50.945816+00:00", "correlation_id": "repair-215ac55a4c", "run_id": null, "stage": "schema_repair_loop", "provider_label": "demo_repair_fixture", "attempt": 1, "duration_ms": 2.295, "outcome": "repair_retry", "error_category": "silent_type_coercion", "details": {"error_summary": "Type coercion rejected: Silent str-to-int coercion rejected for 'severity': '4'", "coercion_count": 1}}
+{"timestamp": "2026-12-29T18:26:50.946329+00:00", "correlation_id": "repair-215ac55a4c", "run_id": null, "stage": "structured_model_call", "provider_label": "demo_repair_fixture", "attempt": 2, "duration_ms": 0.383, "outcome": "success", "error_category": null, "details": {"transport_attempt": 1, "response_format_type": "json_schema", "strict": true, "is_fixture": true}}
+{"timestamp": "2026-12-29T18:26:50.947476+00:00", "correlation_id": "repair-215ac55a4c", "run_id": null, "stage": "schema_repair_loop", "provider_label": "demo_repair_fixture", "attempt": 2, "duration_ms": 1.529, "outcome": "accepted", "error_category": null, "details": {"attempts_used": 2, "response_format_type": "json_schema", "strict": true}}
+Recovery case: succeeded=True, attempts=2, output={'id': 'INC-301', 'title': 'Lag', 'description': 'Queue lag', 'severity': 4, 'status': 'open', 'reporter_email': 'ops@acme.example', 'assignee_id': None}
+{"timestamp": "2026-12-29T18:26:50.948220+00:00", "correlation_id": "repair-db2a1790a6", "run_id": null, "stage": "budget_gate", "provider_label": "demo_repair_fixture", "attempt": null, "duration_ms": 0.0, "outcome": "pass", "error_category": null, "details": {"byte_length": 24, "estimated_tokens": 6, "estimation_method": "estimated_chars_div_4", "reason": ""}}
+{"timestamp": "2026-12-29T18:26:50.948675+00:00", "correlation_id": "repair-db2a1790a6", "run_id": null, "stage": "structured_model_call", "provider_label": "demo_repair_fixture", "attempt": 1, "duration_ms": 0.343, "outcome": "success", "error_category": null, "details": {"transport_attempt": 1, "response_format_type": "json_schema", "strict": true, "is_fixture": true}}
+{"timestamp": "2026-12-29T18:26:50.948950+00:00", "correlation_id": "repair-db2a1790a6", "run_id": null, "stage": "schema_repair_loop", "provider_label": "demo_repair_fixture", "attempt": 1, "duration_ms": 0.597, "outcome": "repair_retry", "error_category": "schema_validation_error", "details": {"error_summary": "Malformed JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)", "coercion_count": 0}}
+{"timestamp": "2026-12-29T18:26:50.949299+00:00", "correlation_id": "repair-db2a1790a6", "run_id": null, "stage": "structured_model_call", "provider_label": "demo_repair_fixture", "attempt": 2, "duration_ms": 0.237, "outcome": "success", "error_category": null, "details": {"transport_attempt": 1, "response_format_type": "json_schema", "strict": true, "is_fixture": true}}
+{"timestamp": "2026-12-29T18:26:50.950223+00:00", "correlation_id": "repair-db2a1790a6", "run_id": null, "stage": "schema_repair_loop", "provider_label": "demo_repair_fixture", "attempt": 2, "duration_ms": 1.119, "outcome": "repair_retry", "error_category": "schema_validation_error", "details": {"error_summary": "Schema validation failed: id: Field required; title: Field required; description: Field required; severity: Input should be less than or equal to 5; status: Field required; reporter_email: Field required", "coercion_count": 0}}
+{"timestamp": "2026-12-29T18:26:50.950664+00:00", "correlation_id": "repair-db2a1790a6", "run_id": null, "stage": "structured_model_call", "provider_label": "demo_repair_fixture", "attempt": 3, "duration_ms": 0.316, "outcome": "success", "error_category": null, "details": {"transport_attempt": 1, "response_format_type": "json_schema", "strict": true, "is_fixture": true}}
+{"timestamp": "2026-12-29T18:26:50.951522+00:00", "correlation_id": "repair-db2a1790a6", "run_id": null, "stage": "schema_repair_loop", "provider_label": "demo_repair_fixture", "attempt": 3, "duration_ms": 1.127, "outcome": "exhausted", "error_category": "schema_validation_error", "details": {"error_summary": "Schema validation failed: id: Field required; title: Field required; description: Field required; severity: Field required; status: Field required; reporter_email: Field required; bad: Extra inputs are not permitted", "coercion_count": 0}}
+{"timestamp": "2026-12-29T18:26:50.951653+00:00", "correlation_id": "repair-db2a1790a6", "run_id": null, "stage": "step_limit_guard", "provider_label": "demo_repair_fixture", "attempt": 3, "duration_ms": 0.0, "outcome": "limit_reached", "error_category": "step_limit_exceeded", "details": {"message": "Step limit reached (3 max steps) before stage 'structured_repair_attempt'"}}
+{"timestamp": "2026-12-29T18:26:50.953713+00:00", "correlation_id": "repair-db2a1790a6", "run_id": null, "stage": "quarantine", "provider_label": "demo_repair_fixture", "attempt": 3, "duration_ms": 0.0, "outcome": "quarantined", "error_category": "schema_validation_error", "details": {"quarantine_id": "q-t9-020f281dd3", "quarantine_file": "C:\\Users\\chinn\\AppData\\Local\\Temp\\tmps5aah2p8\\q-t9-020f281dd3_schema_validation_error.json", "safe_reason": "Schema validation failed: id: Field required; title: Field required; description: Field required; severity: Field required; status: Field required; reporter_email: Field required; bad: Extra inputs are not permitted"}}
+{
+  "failure_case_succeeded": false,
+  "attempts_used": 3,
+  "validated_output": null,
+  "error_category": "schema_validation_error",
+  "quarantine_id": "q-t9-020f281dd3"
+}
+
+==================== scripts\run_topic9_task4_coercion.py ====================
+
+=== Topic 9 Task 4: Type Coercion Rejection & Logging ===
+- valid_strict_int: accepted=True, coercions=0, error=none
+{"timestamp": "2026-12-29T18:26:51.601685+00:00", "correlation_id": "t4-str_to_int_coercion", "run_id": null, "stage": "type_coercion_guard", "provider_label": null, "attempt": null, "duration_ms": 0.0, "outcome": "rejected", "error_category": "silent_type_coercion", "details": {"field": "severity", "expected_type": "integer", "actual_type": "string", "raw_value_preview": "'5'", "reason": "Silent str-to-int coercion rejected for 'severity': '5'"}}
+- str_to_int_coercion: accepted=False, coercions=1, error=Type coercion rejected: Silent str-to-int coercion rejected for 'severity': '5'
+{"timestamp": "2026-12-29T18:26:51.602723+00:00", "correlation_id": "t4-float_to_int_coercion", "run_id": null, "stage": "type_coercion_guard", "provider_label": null, "attempt": null, "duration_ms": 0.0, "outcome": "rejected", "error_category": "silent_type_coercion", "details": {"field": "severity", "expected_type": "integer", "actual_type": "number", "raw_value_preview": "3.0", "reason": "Silent float-to-int coercion rejected for 'severity': 3.0"}}
+- float_to_int_coercion: accepted=False, coercions=1, error=Type coercion rejected: Silent float-to-int coercion rejected for 'severity': 3.0
+{"timestamp": "2026-12-29T18:26:51.603439+00:00", "correlation_id": "t4-bool_to_int_coercion", "run_id": null, "stage": "type_coercion_guard", "provider_label": null, "attempt": null, "duration_ms": 0.0, "outcome": "rejected", "error_category": "silent_type_coercion", "details": {"field": "severity", "expected_type": "integer", "actual_type": "boolean", "raw_value_preview": "True", "reason": "Silent bool-to-int coercion rejected for 'severity': True"}}
+- bool_to_int_coercion: accepted=False, coercions=1, error=Type coercion rejected: Silent bool-to-int coercion rejected for 'severity': True
+{"timestamp": "2026-12-29T18:26:51.604104+00:00", "correlation_id": "t4-int_to_str_coercion", "run_id": null, "stage": "type_coercion_guard", "provider_label": null, "attempt": null, "duration_ms": 0.0, "outcome": "rejected", "error_category": "silent_type_coercion", "details": {"field": "id", "expected_type": "string", "actual_type": "integer", "raw_value_preview": "401", "reason": "Silent integer-to-str coercion rejected for 'id': 401"}}
+- int_to_str_coercion: accepted=False, coercions=1, error=Type coercion rejected: Silent integer-to-str coercion rejected for 'id': 401
+
+==================== scripts\run_topic9_task5_fuzz.py ====================
+
+=== Topic 9 Task 5: 100-Input Fuzz Test (Before vs After Repair) ===
+Exported JSON artifact to: C:\Users\chinn\Downloads\validation-gateway\validation-gateway\artifacts\topic9_fuzz_100_runs.json
+{
+  "generated_at": "2026-12-29T18:26:52.640265+00:00",
+  "dataset_label": "topic9_fuzz_100_noisy_inputs",
+  "seed": 42,
+  "provider_mode": "local_fuzz_repair_fixture (is_fixture=True)",
+  "max_repair_attempts": 3,
+  "summary": {
+    "total_inputs": 100,
+    "before_repair_passed": 20,
+    "before_repair_rate_pct": 20.0,
+    "after_repair_passed": 85,
+    "after_repair_rate_pct": 85.0,
+    "improvement_pct_points": 65.0,
+    "quarantined_count": 15,
+    "unvalidated_returned_count": 0,
+    "coercion_violations_detected": 20
+  },
+  "latency_ms": {
+    "p50": 2.854,
+    "p95": 5.11,
+    "mean": 3.079,
+    "total": 356.54
+  },
+  "by_category": {
+    "clean_valid": {
+      "total": 20,
+      "before_passed": 20,
+      "after_passed": 20,
+      "quarantined": 0
+    },
+    "markdown_or_prose": {
+      "total": 15,
+      "before_passed": 0,
+      "after_passed": 15,
+      "quarantined": 0
+    },
+    "syntax_noise": {
+      "total": 15,
+      "before_passed": 0,
+      "after_passed": 15,
+      "quarantined": 0
+    },
+    "silent_coercion": {
+      "total": 20,
+      "before_passed": 0,
+      "after_passed": 20,
+      "quarantined": 0
+    },
+    "schema_violation": {
+      "total": 15,
+      "before_passed": 0,
+      "after_passed": 15,
+      "quarantined": 0
+    },
+    "unrecoverable_garbage": {
+      "total": 10,
+      "before_passed": 0,
+      "after_passed": 0,
+      "quarantined": 10
+    },
+    "secret_leak": {
+      "total": 5,
+      "before_passed": 0,
+      "after_passed": 0,
+      "quarantined": 5
+    }
+  }
+}
+
+==================== scripts\run_topic9_stretch_agent.py ====================
+
+=== Topic 9 Stretch Task: Structured Outputs in Agent Loop ===
+{"timestamp": "2026-12-29T18:26:53.356768+00:00", "correlation_id": "repair-83c9ee0dac", "run_id": null, "stage": "budget_gate", "provider_label": "stretch_agent_fixture", "attempt": null, "duration_ms": 0.0, "outcome": "pass", "error_category": null, "details": {"byte_length": 73, "estimated_tokens": 18, "estimation_method": "estimated_chars_div_4", "reason": ""}}
+{"timestamp": "2026-12-29T18:26:53.358175+00:00", "correlation_id": "repair-83c9ee0dac", "run_id": null, "stage": "structured_model_call", "provider_label": "stretch_agent_fixture", "attempt": 1, "duration_ms": 1.159, "outcome": "success", "error_category": null, "details": {"transport_attempt": 1, "response_format_type": "json_schema", "strict": true, "is_fixture": true}}
+{"timestamp": "2026-12-29T18:26:53.359057+00:00", "correlation_id": "repair-83c9ee0dac", "run_id": null, "stage": "type_coercion_guard", "provider_label": null, "attempt": null, "duration_ms": 0.0, "outcome": "rejected", "error_category": "silent_type_coercion", "details": {"field": "severity", "expected_type": "integer", "actual_type": "string", "raw_value_preview": "'5'", "reason": "Silent str-to-int coercion rejected for 'severity': '5'"}}
+{"timestamp": "2026-12-29T18:26:53.359194+00:00", "correlation_id": "repair-83c9ee0dac", "run_id": null, "stage": "schema_repair_loop", "provider_label": "stretch_agent_fixture", "attempt": 1, "duration_ms": 2.177, "outcome": "repair_retry", "error_category": "silent_type_coercion", "details": {"error_summary": "Type coercion rejected: Silent str-to-int coercion rejected for 'severity': '5'", "coercion_count": 1}}
+{"timestamp": "2026-12-29T18:26:53.359702+00:00", "correlation_id": "repair-83c9ee0dac", "run_id": null, "stage": "structured_model_call", "provider_label": "stretch_agent_fixture", "attempt": 2, "duration_ms": 0.289, "outcome": "success", "error_category": null, "details": {"transport_attempt": 1, "response_format_type": "json_schema", "strict": true, "is_fixture": true}}
+{"timestamp": "2026-12-29T18:26:53.360796+00:00", "correlation_id": "repair-83c9ee0dac", "run_id": null, "stage": "schema_repair_loop", "provider_label": "stretch_agent_fixture", "attempt": 2, "duration_ms": 1.38, "outcome": "accepted", "error_category": null, "details": {"attempts_used": 2, "response_format_type": "json_schema", "strict": true}}
+{
+  "goal": "Create a validated incident report for DNS resolver timeouts in ap-south.",
+  "correlation_id": "repair-83c9ee0dac",
+  "succeeded": true,
+  "attempts_used": 2,
+  "quarantine_id": null,
+  "behavior_changed": true,
+  "final_output": {
+    "id": "INC-909",
+    "title": "DNS timeout",
+    "description": "Resolver timeouts in ap-south.",
+    "severity": 5,
+    "status": "open",
+    "reporter_email": "sre@acme.example",
+    "assignee_id": "usr-101"
+  },
+  "steps": [
+    {
+      "step": 1,
+      "action": "revise_output_from_schema_feedback",
+      "outcome": "rejected",
+      "error_category": "silent_type_coercion",
+      "feedback": "Type coercion rejected: Silent str-to-int coercion rejected for 'severity': '5'",
+      "coercion_violations": [
+        {
+          "field": "severity",
+          "expected_type": "integer",
+          "actual_type": "string",
+          "raw_value_preview": "'5'",
+          "reason": "Silent str-to-int coercion rejected for 'severity': '5'"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "action": "emit_validated_tool_payload",
+      "outcome": "accepted",
+      "error_category": null,
+      "feedback": "Schema & strict types verified; safe for downstream tool call.",
+      "coercion_violations": []
+    }
+  ]
+}

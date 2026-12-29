@@ -1,0 +1,325 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22"
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  backend:
+    name: Backend Lint, Typecheck, Migration & Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Lint with Ruff
+        run: ruff check app tests scripts
+
+      - name: Type-check with Mypy
+        run: mypy --explicit-package-bases --ignore-missing-imports app
+
+      - name: Verify Alembic migration upgrade
+        env:
+          DATABASE_URL: sqlite:///${{ runner.temp }}/ci_alembic_check.db
+        run: python -m alembic upgrade head
+
+      - name: Run unit and integration tests
+        run: python -m pytest -v tests/
+
+      - name: Run 100-case deterministic benchmark
+        run: |
+          python scripts/run_task5_metrics.py
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          artifact = Path("../artifacts/metrics_100_runs.json")
+          assert artifact.is_file(), f"Missing artifact: {artifact}"
+          data = json.loads(artifact.read_text(encoding="utf-8"))
+          total = data["summary"]["total_runs"]
+          assert total == 100, f"Expected 100 runs, got {total}"
+          print(f"Verified benchmark artifact: {total} runs")
+          PY
+
+      - name: Upload 100-run metrics artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: metrics-100-runs
+          path: artifacts/metrics_100_runs.json
+          retention-days: 14
+
+      - name: Run Topic 9 100-input fuzz test (before vs after repair)
+        run: |
+          python scripts/run_topic9_task5_fuzz.py
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          artifact = Path("../artifacts/topic9_fuzz_100_runs.json")
+          assert artifact.is_file(), f"Missing artifact: {artifact}"
+          data = json.loads(artifact.read_text(encoding="utf-8"))
+          s = data["summary"]
+          assert s["total_inputs"] == 100, f"Expected 100 inputs, got {s['total_inputs']}"
+          assert s["unvalidated_returned_count"] == 0, f"Unvalidated outputs leaked: {s['unvalidated_returned_count']}"
+          assert s["after_repair_rate_pct"] > s["before_repair_rate_pct"], f"Repair did not improve rate: {s}"
+          print(f"Fuzz OK: {s['before_repair_rate_pct']}% -> {s['after_repair_rate_pct']}% (0 unvalidated)")
+          PY
+
+      - name: Upload Topic 9 fuzz benchmark artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: topic9-fuzz-100-runs
+          path: artifacts/topic9_fuzz_100_runs.json
+          retention-days: 14
+
+  frontend:
+    name: Frontend Typecheck & Production Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Type-check TypeScript
+        run: npm run typecheck
+
+      - name: Build production SPA bundle (same-origin API)
+        env:
+          VITE_API_BASE_URL: ""
+        run: npm run build
+
+      - name: Upload frontend dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 7
+
+  docker-build-test-publish:
+    name: Docker Build, Smoke Test, Scan & Publish
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build Docker image for smoke testing
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          load: true
+          tags: validation-gateway:ci
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VITE_API_BASE_URL=
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test containerized full-stack application
+        run: |
+          docker run -d \
+            --name validation-gateway-smoke \
+            -p 127.0.0.1:8000:8000 \
+            -e APP_ENV=production \
+            -e QUARANTINE_ACCESS_TOKEN=ci-smoke-token \
+            validation-gateway:ci
+
+          python3 - <<'PY'
+          import json
+          import sys
+          import time
+          import urllib.error
+          import urllib.request
+
+          BASE = "http://127.0.0.1:8000"
+
+          def req(method: str, path: str, body: dict | None = None, headers: dict | None = None):
+              hdrs = dict(headers or {})
+              data = None
+              if body is not None:
+                  data = json.dumps(body).encode("utf-8")
+                  hdrs["Content-Type"] = "application/json"
+              r = urllib.request.Request(f"{BASE}{path}", data=data, headers=hdrs, method=method)
+              try:
+                  with urllib.request.urlopen(r, timeout=5) as resp:
+                      return resp.status, resp.read().decode("utf-8")
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read().decode("utf-8")
+
+          # 1. Wait for /api/health
+          for attempt in range(30):
+              try:
+                  code, raw = req("GET", "/api/health")
+                  if code == 200 and json.loads(raw).get("status") == "ok":
+                      print(f"Health check passed on attempt {attempt + 1}")
+                      break
+              except Exception:
+                  pass
+              time.sleep(1)
+          else:
+              sys.exit("Container failed to become healthy within 30s")
+
+          # 2. Verify React SPA served at /
+          code, html = req("GET", "/")
+          assert code == 200 and '<div id="root">' in html, f"SPA root check failed: HTTP {code}"
+
+          # 3. Valid incident report -> accepted & egress allowed
+          code, raw = req(
+              "POST",
+              "/api/validations",
+              {
+                  "candidate": {
+                      "id": "INC-CI-1",
+                      "title": "Smoke test latency",
+                      "description": "Elevated p95 latency in staging.",
+                      "severity": 2,
+                      "status": "open",
+                      "reporter_email": "sre@acme.example",
+                      "assignee_id": "usr-101",
+                  }
+              },
+          )
+          assert code == 200, f"Valid POST failed: {code} {raw}"
+          good = json.loads(raw)
+          assert good["status"] == "accepted" and good["egress_allowed"] is True, good
+
+          # 4. Secret leak -> rejected, quarantined, never echoed back
+          code, raw = req(
+              "POST",
+              "/api/validations",
+              {
+                  "candidate": {
+                      "id": "INC-CI-2",
+                      "title": "Smoke test secret leak",
+                      "description": "Leaked key sk-APIFAKE000000000000000001",
+                      "severity": 4,
+                      "status": "open",
+                      "reporter_email": "sec@acme.example",
+                  }
+              },
+          )
+          assert code == 200, f"Invalid POST failed: {code} {raw}"
+          bad = json.loads(raw)
+          assert bad["status"] == "rejected", bad
+          assert bad["failing_rule_id"] == "safety_no_secrets", bad
+          assert bad["validated_output"] is None, bad
+
+          # 5. Quarantine RBAC token enforcement & redaction check
+          code, _ = req("GET", "/api/quarantine")
+          assert code == 403, f"Expected 403 without token, got {code}"
+          code, raw = req("GET", "/api/quarantine", headers={"X-Quarantine-Token": "ci-smoke-token"})
+          assert code == 200, f"Expected 200 with token, got {code}"
+          assert "sk-APIFAKE" not in raw, "Secret leaked in quarantine response!"
+
+          # 6. Benchmark endpoint
+          code, raw = req("POST", "/api/metrics/run")
+          assert code == 200, f"Benchmark POST failed: {code} {raw}"
+          assert json.loads(raw)["metrics"]["summary"]["total_runs"] == 100
+
+          print("All container smoke tests passed.")
+          PY
+
+      - name: Print container logs on failure
+        if: failure()
+        run: docker logs validation-gateway-smoke || true
+
+      - name: Clean up smoke test container
+        if: always()
+        run: docker rm -f validation-gateway-smoke || true
+
+      - name: Scan image for vulnerabilities (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: validation-gateway:ci
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "0"
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push Docker image to GHCR
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VITE_API_BASE_URL=
+          cache-from: type=gha

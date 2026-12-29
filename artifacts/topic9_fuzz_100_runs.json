@@ -1,0 +1,68 @@
+{
+  "generated_at": "2026-12-29T18:26:52.640265+00:00",
+  "dataset_label": "topic9_fuzz_100_noisy_inputs",
+  "seed": 42,
+  "provider_mode": "local_fuzz_repair_fixture (is_fixture=True)",
+  "max_repair_attempts": 3,
+  "summary": {
+    "total_inputs": 100,
+    "before_repair_passed": 20,
+    "before_repair_rate_pct": 20.0,
+    "after_repair_passed": 85,
+    "after_repair_rate_pct": 85.0,
+    "improvement_pct_points": 65.0,
+    "quarantined_count": 15,
+    "unvalidated_returned_count": 0,
+    "coercion_violations_detected": 20
+  },
+  "latency_ms": {
+    "p50": 2.854,
+    "p95": 5.11,
+    "mean": 3.079,
+    "total": 356.54
+  },
+  "by_category": {
+    "clean_valid": {
+      "total": 20,
+      "before_passed": 20,
+      "after_passed": 20,
+      "quarantined": 0
+    },
+    "markdown_or_prose": {
+      "total": 15,
+      "before_passed": 0,
+      "after_passed": 15,
+      "quarantined": 0
+    },
+    "syntax_noise": {
+      "total": 15,
+      "before_passed": 0,
+      "after_passed": 15,
+      "quarantined": 0
+    },
+    "silent_coercion": {
+      "total": 20,
+      "before_passed": 0,
+      "after_passed": 20,
+      "quarantined": 0
+    },
+    "schema_violation": {
+      "total": 15,
+      "before_passed": 0,
+      "after_passed": 15,
+      "quarantined": 0
+    },
+    "unrecoverable_garbage": {
+      "total": 10,
+      "before_passed": 0,
+      "after_passed": 0,
+      "quarantined": 10
+    },
+    "secret_leak": {
+      "total": 5,
+      "before_passed": 0,
+      "after_passed": 0,
+      "quarantined": 5
+    }
+  }
+}
