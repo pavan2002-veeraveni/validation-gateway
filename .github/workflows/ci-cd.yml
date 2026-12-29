@@ -10,6 +10,12 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      promote_to_production:
+        description: "Promote exact tested image digest from staging to production"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -149,6 +155,10 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      image_ref: ${{ steps.meta.outputs.version }}
+      image_digest: ${{ steps.push.outputs.digest }}
+      image_tags: ${{ steps.meta.outputs.tags }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -312,6 +322,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push Docker image to GHCR
+        id: push
         if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: docker/build-push-action@v6
         with:
@@ -323,3 +334,193 @@ jobs:
           build-args: |
             VITE_API_BASE_URL=
           cache-from: type=gha
+
+  deploy-staging:
+    name: Deploy to Staging
+    needs: [docker-build-test-publish]
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL || format('https://github.com/{0}/pkgs/container/{1}', github.repository_owner, github.event.repository.name) }}
+    env:
+      TARGET_ENV: staging
+      IMAGE_DIGEST: ${{ needs.docker-build-test-publish.outputs.image_digest }}
+      IMAGE_REPO: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+      DEPLOY_WEBHOOK: ${{ secrets.STAGING_DEPLOY_WEBHOOK }}
+      APP_URL: ${{ vars.STAGING_URL }}
+    steps:
+      - name: Deploy immutable image to staging
+        run: |
+          IMAGE_IMMUTABLE="${IMAGE_REPO}@${IMAGE_DIGEST}"
+          if [ -z "$IMAGE_DIGEST" ]; then
+            IMAGE_IMMUTABLE="${IMAGE_REPO}:sha-${GITHUB_SHA::7}"
+          fi
+          echo "TARGET_IMAGE=${IMAGE_IMMUTABLE}" >> "$GITHUB_ENV"
+
+          {
+            echo "## Deployment Summary — Staging"
+            echo "| Field | Value |"
+            echo "| :--- | :--- |"
+            echo "| Environment | \`staging\` |"
+            echo "| Image | \`${IMAGE_IMMUTABLE}\` |"
+            echo "| Commit SHA | \`${GITHUB_SHA}\` |"
+            echo "| Ref | \`${GITHUB_REF}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ -z "$DEPLOY_WEBHOOK" ]; then
+            echo "::warning::STAGING_DEPLOY_WEBHOOK secret is not configured. Skipping remote trigger; add STAGING_DEPLOY_WEBHOOK (secret) and STAGING_URL (variable) in GitHub Environment 'staging' to enable live deployment."
+            echo "| Status | Awaiting \`STAGING_DEPLOY_WEBHOOK\` configuration |" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          webhook = os.environ["DEPLOY_WEBHOOK"]
+          payload = json.dumps({
+              "environment": os.environ["TARGET_ENV"],
+              "image": os.environ["TARGET_IMAGE"],
+              "digest": os.environ.get("IMAGE_DIGEST", ""),
+              "sha": os.environ["GITHUB_SHA"],
+              "ref": os.environ["GITHUB_REF"],
+          }).encode("utf-8")
+          req = urllib.request.Request(
+              webhook,
+              data=payload,
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              print(f"Staging deploy webhook triggered: HTTP {resp.status}")
+          PY
+          echo "| Status | Triggered via webhook |" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify staging health & strict schema endpoint
+        if: env.DEPLOY_WEBHOOK != '' && env.APP_URL != ''
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import time
+          import urllib.request
+
+          base = os.environ["APP_URL"].rstrip("/")
+          for attempt in range(30):
+              try:
+                  with urllib.request.urlopen(f"{base}/api/health", timeout=5) as resp:
+                      body = json.loads(resp.read().decode("utf-8"))
+                      if resp.status == 200 and body.get("status") == "ok":
+                          print(f"Staging healthy on attempt {attempt + 1}: {body}")
+                          break
+              except Exception:
+                  pass
+              time.sleep(3)
+          else:
+              sys.exit(f"Staging health check failed at {base}/api/health")
+
+          with urllib.request.urlopen(f"{base}/api/structured/schema", timeout=10) as resp:
+              schema = json.loads(resp.read().decode("utf-8"))
+              assert resp.status == 200 and schema["json_schema"]["strict"] is True
+              print("Staging strict schema check passed.")
+          PY
+
+  deploy-production:
+    name: Deploy to Production
+    needs: [docker-build-test-publish, deploy-staging]
+    if: >-
+      github.event_name != 'pull_request' &&
+      (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.promote_to_production))
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL || format('https://github.com/{0}/pkgs/container/{1}', github.repository_owner, github.event.repository.name) }}
+    env:
+      TARGET_ENV: production
+      IMAGE_DIGEST: ${{ needs.docker-build-test-publish.outputs.image_digest }}
+      IMAGE_REPO: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+      DEPLOY_WEBHOOK: ${{ secrets.PRODUCTION_DEPLOY_WEBHOOK }}
+      APP_URL: ${{ vars.PRODUCTION_URL }}
+    steps:
+      - name: Promote immutable image to production
+        run: |
+          IMAGE_IMMUTABLE="${IMAGE_REPO}@${IMAGE_DIGEST}"
+          if [ -z "$IMAGE_DIGEST" ]; then
+            IMAGE_IMMUTABLE="${IMAGE_REPO}:sha-${GITHUB_SHA::7}"
+          fi
+          echo "TARGET_IMAGE=${IMAGE_IMMUTABLE}" >> "$GITHUB_ENV"
+
+          {
+            echo "## Deployment Summary — Production"
+            echo "| Field | Value |"
+            echo "| :--- | :--- |"
+            echo "| Environment | \`production\` |"
+            echo "| Image | \`${IMAGE_IMMUTABLE}\` |"
+            echo "| Commit SHA | \`${GITHUB_SHA}\` |"
+            echo "| Ref | \`${GITHUB_REF}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ -z "$DEPLOY_WEBHOOK" ]; then
+            echo "::warning::PRODUCTION_DEPLOY_WEBHOOK secret is not configured. Skipping remote trigger; add PRODUCTION_DEPLOY_WEBHOOK (secret) and PRODUCTION_URL (variable) in GitHub Environment 'production' to enable live deployment."
+            echo "| Status | Awaiting \`PRODUCTION_DEPLOY_WEBHOOK\` configuration |" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          webhook = os.environ["DEPLOY_WEBHOOK"]
+          payload = json.dumps({
+              "environment": os.environ["TARGET_ENV"],
+              "image": os.environ["TARGET_IMAGE"],
+              "digest": os.environ.get("IMAGE_DIGEST", ""),
+              "sha": os.environ["GITHUB_SHA"],
+              "ref": os.environ["GITHUB_REF"],
+          }).encode("utf-8")
+          req = urllib.request.Request(
+              webhook,
+              data=payload,
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              print(f"Production deploy webhook triggered: HTTP {resp.status}")
+          PY
+          echo "| Status | Triggered via webhook |" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify production health & strict schema endpoint
+        if: env.DEPLOY_WEBHOOK != '' && env.APP_URL != ''
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import time
+          import urllib.request
+
+          base = os.environ["APP_URL"].rstrip("/")
+          for attempt in range(30):
+              try:
+                  with urllib.request.urlopen(f"{base}/api/health", timeout=5) as resp:
+                      body = json.loads(resp.read().decode("utf-8"))
+                      if resp.status == 200 and body.get("status") == "ok":
+                          print(f"Production healthy on attempt {attempt + 1}: {body}")
+                          break
+              except Exception:
+                  pass
+              time.sleep(3)
+          else:
+              sys.exit(f"Production health check failed at {base}/api/health")
+
+          with urllib.request.urlopen(f"{base}/api/structured/schema", timeout=10) as resp:
+              schema = json.loads(resp.read().decode("utf-8"))
+              assert resp.status == 200 and schema["json_schema"]["strict"] is True
+              print("Production strict schema check passed.")
+          PY
