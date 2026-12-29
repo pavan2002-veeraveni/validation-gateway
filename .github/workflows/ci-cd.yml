@@ -10,12 +10,6 @@ on:
     branches:
       - main
   workflow_dispatch:
-    inputs:
-      promote_to_production:
-        description: "Promote exact tested image digest from staging to production"
-        required: false
-        type: boolean
-        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -438,7 +432,7 @@ jobs:
     needs: [docker-build-test-publish, deploy-staging]
     if: >-
       github.event_name != 'pull_request' &&
-      (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.promote_to_production))
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     environment:
       name: production
