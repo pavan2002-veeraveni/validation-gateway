@@ -6,6 +6,7 @@ Complete engineering documentation covering **system design, codebase structure,
 
 | Document | Contents |
 | :--- | :--- |
+| [PROJECT_DOCUMENT.md](PROJECT_DOCUMENT.md) | Complete end-to-end assessor-ready project document (planning, architecture, ER/API, honest scope, setup, 36 tests, results, limitations, ~300-word reflection, submission checklist) |
 | [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) | Architecture overview, component & sequence diagrams, ER database schema, REST API contract, security & deployment design |
 | [CODEBASE.md](CODEBASE.md) | Complete directory tree, module-by-module responsibilities, key classes & functions, config & CI/CD files |
 | [IMPLEMENTATION.md](IMPLEMENTATION.md) | Deep-dive into Topic 9 (strict schema, `strict: true` `response_format`, repair loop, coercion guard, fuzz harness), Topic 10 (8-stage chain, business rules, safety filter, quarantine), guardrails, frontend design system, Docker & CI/CD |
