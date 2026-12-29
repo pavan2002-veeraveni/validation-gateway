@@ -7,17 +7,17 @@
 | Python Lint | `ruff check app tests scripts` | **Passed** (`All checks passed!`) |
 | Python Static Typing | `mypy --explicit-package-bases --ignore-missing-imports app` | **Passed** (`0` issues across `28` source files) |
 | Database Migration | `python -m alembic upgrade head` / `current` | **Passed** (`0001_initial_schema (head)`) |
-| Automated Test Suite | `python -m pytest -v tests/` | **Passed** (**`31 passed`**, `1` upstream Starlette/AnyIO deprecation warning, `4.78s`) |
+| Automated Test Suite | `python -m pytest -v tests/` | **Passed** (**`36 passed`**, `1` upstream Starlette/AnyIO deprecation warning, `5.97s`) |
 | Topic 9 CLI Scripts (6) | `run_topic9_*.py` | **Passed** (exit code `0`) |
 | Frontend Typecheck & Build | `npm run typecheck && npm run build` | **Passed** (`840ms`; CSS `14.25 kB`, JS `158.44 kB`) |
 | Live Full-Stack Probe | `http://localhost:8085` | **Passed** (`/` `200`, `/api/health` `200 ok`, `/api/structured/schema` `200 strict=True`, CSS/JS `200`) |
-| CI/CD Workflow YAML | `yaml.safe_load(.github/workflows/ci-cd.yml)` | **Valid** (`backend`, `frontend`, `docker-build-test-publish`) |
+| GitHub Actions CI/CD | `.github/workflows/ci-cd.yml` (`52590251363`) | **Passed (5 / 5 jobs)** — backend, frontend, Docker build/smoke/Trivy/GHCR, `deploy-staging`, `deploy-production` |
 | Secret Hygiene Audit | Regex scan across `backend/app`, `backend/scripts`, `frontend/src` | **Clean** (`0` real API keys; only synthetic `FAKE`/`DEMO`/`AKIAIOSFODNN7EXAMPLE` test fixtures) |
-| Local `docker build` | Docker Engine pipe | **Not run locally** (Docker Engine pipe access denied inside sandbox; validated in CI workflow) |
+| Local `docker build` | GitHub Actions Buildx (`ubuntu-latest`) | **Passed in CI** (live container smoke test + Trivy `v0.36.0` + GHCR publish); local Docker Engine pipe restricted in sandbox |
 
 ---
 
-## 2. Automated Test Inventory (31 Tests)
+## 2. Automated Test Inventory (36 Tests)
 
 ### 2.1 Topic 9 Suite (`backend/tests/test_topic9_structured.py` — 15 Tests)
 
@@ -39,7 +39,7 @@
 | 14 | `test_stretch_structured_agent_loop_trace_shows_behavior_change` | Confirms `behavior_changed=True` after coercion feedback on attempt 1 | PASS |
 | 15 | `test_api_structured_schema_and_validate_endpoints` | E2E checks `GET /api/structured/schema` and `POST /api/structured/validate` (valid, coercion, budget) | PASS |
 
-### 2.2 Topic 10 Core & Integration Suite (`test_core_validation.py` + `test_api_integration.py` — 16 Tests)
+### 2.2 Topic 10 Core, Edge-Case & Integration Suite (`test_core_validation.py` + `test_topic10_edge_cases.py` + `test_api_integration.py` — 21 Tests)
 
 | # | Test Function | Coverage | Result |
 | :--- | :--- | :--- | :--- |
@@ -59,6 +59,11 @@
 | 29 | `test_metrics_100_runs_and_json_export` | Topic 10 100-run benchmark JSON export | PASS |
 | 30 | `test_stretch_agent_loop_revises_after_quarantine` | Topic 10 bounded triage agent revises after rejection | PASS |
 | 31 | `test_api_health_and_validation_pass_and_fail_flow` | Full FastAPI flow: health, accept, trace detail, secret quarantine, `X-Quarantine-Token` `403`/`200`, benchmark | PASS |
+| 32 | `test_task1_custom_composable_chain_order_is_respected` | Custom composable `(ok, reason)` chain order & short-circuiting | PASS |
+| 33 | `test_task2_business_rules_edge_cases_and_unhashable_assignee` | Unhashable `assignee_id` guard, severity/status/email boundary cases | PASS |
+| 34 | `test_task3_safety_filter_pass_cases_and_case_insensitive_egress_block` | Explicit safety pass cases, RSA key block, `"  CLOSED "` egress bypass block | PASS |
+| 35 | `test_task4_quarantine_retention_purge_removes_only_expired` | TTL retention purge deletes only expired quarantine records | PASS |
+| 36 | `test_task5_metrics_handles_empty_runs_and_skipped_denominator_correctly` | Safe zeroed metrics with no `ZeroDivisionError` | PASS |
 
 ---
 
@@ -116,6 +121,9 @@
 | Missing budget check on `/api/structured/validate` | Only `/api/validations` enforced `check_input_budget()` | Added budget gate before parsing/validation in `routes.py` |
 | Hardcoded `localhost:8000` in prod frontend | PowerShell `$env:VITE_API_BASE_URL=''` deletes env var; `client.ts` fell back to port `8000` | Defaulted `API_BASE` to `""` when `import.meta.env.PROD` is true |
 | Port `8000`/`8001` collision on host | Docker Desktop / WSL relay bound IPv6 `::1:8000` | Moved local unified server to free port `8085` with same-origin SPA serving |
+| Unhashable `assignee_id` in `rule_assignee_exists` | Missing type check before `in known_users` | Added `isinstance(assignee_id, str)` guard returning `(False, reason)` |
+| Case/whitespace bypass in `egress_policy_gate` | Direct equality `== "closed"` missed `"  CLOSED "` | Normalized via `str(payload.get("status", "")).strip().lower()` |
+| Secret preview leak in coerced int reason | Interpolated raw `{val!r}` in `coercion.py` | Switched to `_safe_preview(val)` with regression test |
 
 ---
 

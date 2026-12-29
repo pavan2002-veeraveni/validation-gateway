@@ -75,8 +75,9 @@ validation-gateway/
 │   │   └── run_topic9_stretch_agent.py   # Topic 9 stretch structured agent loop demo
 │   └── tests/
 │       ├── test_core_validation.py       # 15 unit tests (Topic 10 + guardrails + agent)
+│       ├── test_topic10_edge_cases.py    # 5 Topic 10 QA/edge-case tests (boundaries, bypass, purge)
 │       ├── test_api_integration.py       # 1 end-to-end FastAPI integration test (Topic 10)
-│       └── test_topic9_structured.py     # 14 tests (Topic 9 Tasks 1–5 + guardrails + API)
+│       └── test_topic9_structured.py     # 15 tests (Topic 9 Tasks 1–5 + redaction + guardrails + API)
 └── frontend/
     ├── index.html                        # HTML entry with Inter & JetBrains Mono fonts
     ├── package.json                      # React 18, TypeScript 5.7, Vite 6

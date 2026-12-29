@@ -19,7 +19,7 @@ Complete engineering documentation covering **system design, codebase structure,
 - **Backend:** Python 3.12+/3.13, FastAPI, Pydantic v2 (`strict=True`), SQLAlchemy 2.0, Alembic (SQLite default; PostgreSQL supported via `DATABASE_URL`).
 - **Frontend:** React 18, TypeScript 5.7, Vite 6, custom enterprise CSS design system.
 - **DevOps:** Single 3-stage non-root `Dockerfile` (serving SPA + API same-origin) and single unified GitHub Actions CI/CD workflow (`.github/workflows/ci-cd.yml`).
-- **Quality Gates:** `ruff` (0 errors), `mypy` (0 errors across 28 files), `pytest` (31/31 passed), `tsc --noEmit && vite build` (passed), secret scan (0 real keys).
+- **Quality Gates:** `ruff` (0 errors), `mypy` (0 errors across 28 files), `pytest` (36/36 passed), `tsc --noEmit && vite build` (passed), secret scan (0 real keys), GitHub Actions CI/CD (**5/5 jobs passing** including `deploy-staging` & `deploy-production`).
 - **Benchmarks:**
   - Topic 10 (100 deterministic cases): `55` accepted, `45` rejected, `p95 = 1.061 ms`.
   - Topic 9 (100 noisy fuzz inputs): `20.0%` before repair → **`85.0%`** after repair (`+65.0` pp), **`15`** quarantined, **`0`** unvalidated outputs returned.
